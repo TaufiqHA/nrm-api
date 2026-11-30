@@ -55,6 +55,7 @@ class Music extends Model
         'cover_url',
         'stream_url',
         'songlyric',
+        'songcategory',
     ];
 
     /**
@@ -81,6 +82,14 @@ class Music extends Model
         $text = is_string($lyric) ? trim($lyric) : '';
 
         return $text === '' ? null : $text;
+    }
+
+    /**
+     * ID kategori lagu katalog yang terhubung dengan musik ini.
+     */
+    public function getSongcategoryAttribute(): ?int
+    {
+        return $this->song?->songcategory;
     }
 
     /**

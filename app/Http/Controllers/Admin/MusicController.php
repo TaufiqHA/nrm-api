@@ -30,7 +30,7 @@ class MusicController extends Controller
     {
         Music::syncReadyStatuses();
 
-        $query = Song::query()->with(['category', 'music']);
+        $query = Song::query()->with(['category', 'music', 'categories']);
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -40,8 +40,14 @@ class MusicController extends Controller
             });
         }
 
-        if ($request->filled('category')) {
-            $query->where('songcategory', $request->input('category'));
+        $lockedCategory = $this->resolveLockedCategory($request);
+
+        $categoryFilter = $lockedCategory?->songcategoryid ?? $request->input('category');
+
+        if ($categoryFilter !== null && $categoryFilter !== '') {
+            $query->whereHas('categories', function ($categoryQuery) use ($categoryFilter) {
+                $categoryQuery->where('categories.songcategoryid', $categoryFilter);
+            });
         }
 
         $songs = $query
@@ -55,6 +61,7 @@ class MusicController extends Controller
         return view('admin.music.index', [
             'songs' => $songs,
             'categories' => $categories,
+            'lockedCategory' => $lockedCategory,
             'driveConfigured' => $this->drive->isConfigured(),
         ]);
     }
@@ -84,7 +91,7 @@ class MusicController extends Controller
 
         UploadMusicToDrive::dispatch($music->musicid);
 
-        return redirect()->route('admin.music.index')->with(
+        return $this->redirectToMusicPage($request)->with(
             'success',
             'Musik berhasil ditambahkan. File sedang diunggah ke Google Drive di latar belakang.',
         );
@@ -159,7 +166,7 @@ class MusicController extends Controller
                 ]);
             }
 
-            return redirect()->route('admin.music.index')->with('success', $message);
+            return $this->redirectToMusicPage($request)->with('success', $message);
         }
 
         if ($music === null) {
@@ -172,7 +179,7 @@ class MusicController extends Controller
             'is_active' => $request->boolean('is_active'),
         ]);
 
-        return redirect()->route('admin.music.index')->with('success', 'Data musik berhasil diperbarui.');
+        return $this->redirectToMusicPage($request)->with('success', 'Data musik berhasil diperbarui.');
     }
 
     /**
@@ -234,7 +241,7 @@ class MusicController extends Controller
 
             UploadMusicToDrive::dispatch($music->musicid);
 
-            return redirect()->route('admin.music.index')->with(
+            return $this->redirectToMusicPage($request)->with(
                 'success',
                 'Data musik diperbarui. File baru sedang diunggah ke Google Drive di latar belakang.',
             );
@@ -247,13 +254,13 @@ class MusicController extends Controller
             'is_active' => $request->boolean('is_active'),
         ]);
 
-        return redirect()->route('admin.music.index')->with('success', 'Data musik berhasil diperbarui.');
+        return $this->redirectToMusicPage($request)->with('success', 'Data musik berhasil diperbarui.');
     }
 
     /**
      * Hapus musik beserta file Drive dan cover lokalnya.
      */
-    public function destroy(Music $music): RedirectResponse
+    public function destroy(Request $request, Music $music): RedirectResponse
     {
         if ($music->pending_file_path) {
             Storage::disk('local')->delete($music->pending_file_path);
@@ -273,7 +280,7 @@ class MusicController extends Controller
 
         $music->delete();
 
-        return redirect()->route('admin.music.index')->with('success', 'Musik berhasil dihapus.');
+        return $this->redirectToMusicPage($request)->with('success', 'Musik berhasil dihapus.');
     }
 
     /**
@@ -349,6 +356,30 @@ class MusicController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * Kembali ke halaman kategori asal bila aksi dilakukan dari menu kategori.
+     */
+    private function redirectToMusicPage(Request $request): RedirectResponse
+    {
+        if ($request->filled('menu_category')) {
+            return redirect()->route('admin.menu.show', $request->integer('menu_category'));
+        }
+
+        return redirect()->route('admin.music.index');
+    }
+
+    /**
+     * Kategori yang dikunci saat halaman dibuka dari menu sidebar kategori.
+     */
+    private function resolveLockedCategory(Request $request): ?Category
+    {
+        if (! $request->filled('menu_category')) {
+            return null;
+        }
+
+        return Category::find($request->integer('menu_category'));
     }
 
     private function uploadErrorResponse(Request $request, string $message): RedirectResponse|JsonResponse

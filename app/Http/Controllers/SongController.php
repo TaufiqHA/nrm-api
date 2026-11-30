@@ -13,7 +13,7 @@ class SongController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Song::query()->with('category');
+        $query = Song::query()->with(['category', 'categories']);
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -23,10 +23,12 @@ class SongController extends Controller
             });
         }
 
-        if ($request->filled('songcategory')) {
-            $query->where('songcategory', $request->input('songcategory'));
-        } elseif ($request->filled('category_id')) {
-            $query->where('songcategory', $request->input('category_id'));
+        $categoryFilter = $request->input('songcategory', $request->input('category_id'));
+
+        if ($categoryFilter !== null && $categoryFilter !== '') {
+            $query->whereHas('categories', function ($categoryQuery) use ($categoryFilter) {
+                $categoryQuery->where('categories.songcategoryid', $categoryFilter);
+            });
         }
 
         $query->orderBy('songtitle');
@@ -63,7 +65,7 @@ class SongController extends Controller
 
         return response()->json([
             'message' => 'Song created successfully',
-            'data' => $song->load('category'),
+            'data' => $song->load(['category', 'categories']),
         ], 201);
     }
 
@@ -73,7 +75,7 @@ class SongController extends Controller
     public function show(Song $song): JsonResponse
     {
         return response()->json([
-            'data' => $song->load('category'),
+            'data' => $song->load(['category', 'categories']),
         ]);
     }
 
@@ -103,7 +105,7 @@ class SongController extends Controller
 
         return response()->json([
             'message' => 'Song updated successfully',
-            'data' => $song->fresh()->load('category'),
+            'data' => $song->fresh()->load(['category', 'categories']),
         ]);
     }
 

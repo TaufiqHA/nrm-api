@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdSettingController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\CategoryMenuController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\LyricController;
 use App\Http\Controllers\Admin\MusicController as AdminMusicController;
@@ -53,6 +54,13 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::prefix('ads')->name('ads.')->group(function () {
         Route::get('/', [AdSettingController::class, 'edit'])->name('edit');
         Route::match(['put', 'patch'], '/', [AdSettingController::class, 'update'])->name('update');
+    });
+
+    Route::prefix('menu/{category}')->name('menu.')->group(function () {
+        Route::get('/', [CategoryMenuController::class, 'show'])->name('show');
+        Route::get('/songs/search', [CategoryMenuController::class, 'searchSongs'])->name('songs.search');
+        Route::post('/songs/{song}', [CategoryMenuController::class, 'attachSong'])->name('songs.attach');
+        Route::delete('/songs/{song}', [CategoryMenuController::class, 'detachSong'])->name('songs.detach');
     });
 
     Route::prefix('categories')->name('categories.')->group(function () {

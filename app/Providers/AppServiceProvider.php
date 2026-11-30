@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Models\Category;
 use App\Models\Setting;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Support\Facades\Storage;
@@ -32,6 +33,12 @@ class AppServiceProvider extends ServiceProvider
 
         View::composer('layouts.partials.sidebar', function ($view): void {
             $view->with('menuSetting', Setting::first());
+            $view->with('sidebarCategories', Category::query()
+                ->active()
+                ->whereKeyNot(1)
+                ->orderBy('sort_order')
+                ->orderBy('songcategoryname')
+                ->get());
         });
     }
 

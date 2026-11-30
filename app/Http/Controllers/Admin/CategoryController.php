@@ -118,6 +118,7 @@ class CategoryController extends Controller
 
         $category = Category::create([
             'songcategoryname' => $validated['songcategoryname'],
+            'menu_layout' => $validated['menu_layout'] ?? Category::LAYOUT_VIDEO_LIRIK,
         ]);
 
         $this->applyIcon($request, $category);
@@ -134,6 +135,7 @@ class CategoryController extends Controller
 
         $category->update([
             'songcategoryname' => $validated['songcategoryname'],
+            'menu_layout' => $validated['menu_layout'] ?? $category->menu_layout,
         ]);
 
         $this->applyIcon($request, $category);
@@ -170,6 +172,7 @@ class CategoryController extends Controller
                 'max:255',
                 Rule::unique('categories', 'songcategoryname')->ignore($category?->songcategoryid, 'songcategoryid'),
             ],
+            'menu_layout' => ['sometimes', 'required', 'string', Rule::in(Category::LAYOUTS)],
             'icon_source' => ['nullable', Rule::in(['auto', 'builtin', 'image'])],
             'icon' => ['nullable', 'string', Rule::in(array_keys(config('category_icons')))],
             'icon_file' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:1024'],
@@ -178,6 +181,7 @@ class CategoryController extends Controller
             'songcategoryname.required' => 'Nama kategori wajib diisi.',
             'songcategoryname.unique' => 'Nama kategori sudah digunakan.',
             'songcategoryname.max' => 'Nama kategori maksimal 255 karakter.',
+            'menu_layout.in' => 'Layout menu yang dipilih tidak dikenali.',
             'icon.in' => 'Ikon bawaan yang dipilih tidak dikenali.',
             'icon_file.image' => 'Ikon kustom harus berupa file gambar.',
             'icon_file.mimes' => 'Ikon kustom harus berformat PNG, JPG, JPEG, atau WEBP.',

@@ -98,6 +98,7 @@
                         <th scope="col" class="px-6 py-4 w-20">ID</th>
                         <th scope="col" class="px-6 py-4 w-20 text-center">Ikon</th>
                         <th scope="col" class="px-6 py-4">Nama Kategori</th>
+                        <th scope="col" class="px-6 py-4">Layout Menu</th>
                         <th scope="col" class="px-6 py-4 text-center">Jumlah Lagu</th>
                         <th scope="col" class="px-6 py-4">Dibuat Pada</th>
                         <th scope="col" class="px-6 py-4 text-right">Aksi</th>
@@ -125,6 +126,11 @@
                             </td>
                             <td class="px-6 py-4 font-semibold text-white">
                                 {{ $category->songcategoryname }}
+                            </td>
+                            <td class="px-6 py-4">
+                                <span class="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1 text-xs font-medium text-slate-300">
+                                    {{ \App\Models\Category::layoutLabels()[$category->menu_layout] ?? 'Video Lirik' }}
+                                </span>
                             </td>
                             <td class="px-6 py-4 text-center">
                                 <span class="inline-flex items-center rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-mono font-medium text-slate-300">
@@ -166,7 +172,7 @@
 
                                     <!-- Edit Button -->
                                     <button type="button" 
-                                            onclick="openEditModal({{ $category->songcategoryid }}, @js($category->songcategoryname), @js($category->icon), @js($category->icon_url))"
+                                            onclick="openEditModal({{ $category->songcategoryid }}, @js($category->songcategoryname), @js($category->menu_layout), @js($category->icon), @js($category->icon_url))"
                                             class="p-2 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-slate-800 transition-colors"
                                             title="Edit Kategori">
                                         <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -188,7 +194,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-6 py-12 text-center text-slate-400">
+                            <td colspan="8" class="px-6 py-12 text-center text-slate-400">
                                 <div class="flex flex-col items-center justify-center space-y-2">
                                     <svg class="h-8 w-8 text-slate-600" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" />
@@ -241,6 +247,8 @@
                        class="block w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-colors">
             </div>
 
+            @include('admin.categories._layout_picker', ['selected' => \App\Models\Category::LAYOUT_VIDEO_LIRIK])
+
             @include('admin.categories._icon_picker', ['prefix' => 'create'])
 
             <div class="flex items-center justify-end gap-3 pt-2">
@@ -283,6 +291,8 @@
                        required 
                        class="block w-full rounded-xl border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-colors">
             </div>
+
+            @include('admin.categories._layout_picker', ['selected' => \App\Models\Category::LAYOUT_VIDEO_LIRIK])
 
             @include('admin.categories._icon_picker', ['prefix' => 'edit'])
 
@@ -444,7 +454,14 @@
         }
     }
 
+    function setLayout(layout) {
+        document.querySelectorAll('[data-layout-option]').forEach((input) => {
+            input.checked = input.value === layout;
+        });
+    }
+
     function openCreateModal() {
+        setLayout('video_lirik');
         resetIconPicker('create', 'auto', '', null);
         document.getElementById('createModal').classList.remove('hidden');
         document.getElementById('create_category_name').focus();
@@ -454,11 +471,12 @@
         document.getElementById('createModal').classList.add('hidden');
     }
 
-    function openEditModal(id, name, icon, iconUrl) {
+    function openEditModal(id, name, layout, icon, iconUrl) {
         const form = document.getElementById('editForm');
         form.action = `/admin/categories/${id}`;
         const input = document.getElementById('edit_category_name');
         input.value = name;
+        setLayout(layout || 'video_lirik');
 
         const source = iconUrl ? 'image' : (icon ? 'builtin' : 'auto');
         resetIconPicker('edit', source, icon, iconUrl);
