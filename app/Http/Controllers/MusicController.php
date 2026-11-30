@@ -21,7 +21,14 @@ class MusicController extends Controller
         $query = Music::query()
             ->active()
             ->ready()
-            ->with('song:songid,songlyric');
+            ->with('song:songid,songcategory,songlyric');
+
+        if ($request->filled('songcategory')) {
+            $categoryId = $request->integer('songcategory');
+            $query->whereHas('song.categories', function ($categoryQuery) use ($categoryId) {
+                $categoryQuery->where('categories.songcategoryid', $categoryId);
+            });
+        }
 
         if ($request->filled('search')) {
             $search = $request->input('search');

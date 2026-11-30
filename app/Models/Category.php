@@ -6,6 +6,7 @@ use Database\Factories\CategoryFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
 
@@ -23,8 +24,26 @@ class Category extends Model
      *
      * @var list<string>
      */
+    public const LAYOUT_VIDEO_LIRIK = 'video_lirik';
+
+    public const LAYOUT_MUSIK_LIRIK = 'musik_lirik';
+
+    public const LAYOUT_LIRIK = 'lirik';
+
+    /**
+     * Semua layout menu yang didukung kategori.
+     *
+     * @var list<string>
+     */
+    public const LAYOUTS = [
+        self::LAYOUT_VIDEO_LIRIK,
+        self::LAYOUT_MUSIK_LIRIK,
+        self::LAYOUT_LIRIK,
+    ];
+
     protected $fillable = [
         'songcategoryname',
+        'menu_layout',
         'icon',
         'icon_image',
         'sort_order',
@@ -81,6 +100,20 @@ class Category extends Model
     }
 
     /**
+     * Label tampilan untuk setiap layout menu.
+     *
+     * @return array<string, string>
+     */
+    public static function layoutLabels(): array
+    {
+        return [
+            self::LAYOUT_VIDEO_LIRIK => 'Video Lirik',
+            self::LAYOUT_MUSIK_LIRIK => 'Musik Lirik',
+            self::LAYOUT_LIRIK => 'Lirik',
+        ];
+    }
+
+    /**
      * URL publik gambar ikon kategori.
      */
     public function getIconUrlAttribute(): ?string
@@ -93,13 +126,21 @@ class Category extends Model
     }
 
     /**
-     * Get the songs for the category.
+     * Get the songs that belong to the category.
      *
-     * @return HasMany<Song, $this>
+     * Satu lagu dapat menjadi anggota beberapa kategori; kategori utamanya
+     * tetap disimpan di kolom `tb_songs.songcategory`.
+     *
+     * @return BelongsToMany<Song, $this>
      */
-    public function songs(): HasMany
+    public function songs(): BelongsToMany
     {
-        return $this->hasMany(Song::class, 'songcategory', 'songcategoryid');
+        return $this->belongsToMany(
+            Song::class,
+            'category_song',
+            'songcategoryid',
+            'songid'
+        );
     }
 
     /**

@@ -34,8 +34,11 @@ class CategoryController extends Controller
     {
         $validated = $request->validate([
             'songcategoryname' => ['required', 'string', 'max:255', 'unique:categories,songcategoryname'],
+            'menu_layout' => ['sometimes', 'required', 'string', Rule::in(Category::LAYOUTS)],
             'icon' => ['nullable', 'string', Rule::in(array_keys(config('category_icons')))],
         ]);
+
+        $validated['menu_layout'] ??= Category::LAYOUT_VIDEO_LIRIK;
 
         $category = Category::create($validated);
 

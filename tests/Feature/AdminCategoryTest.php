@@ -2,6 +2,7 @@
 
 use App\Enums\UserRole;
 use App\Models\Category;
+use App\Models\Music;
 use App\Models\Song;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -55,7 +56,10 @@ test('admin can search categories by name', function () {
 
     $response->assertStatus(200);
     $response->assertSee('Dangdut Koplo');
-    $response->assertDontSee('Jazz Classic');
+    $response->assertViewHas('categories', function ($categories) {
+        return $categories->total() === 1
+            && $categories->first()->songcategoryname === 'Dangdut Koplo';
+    });
 });
 
 test('admin can store a new category', function () {
@@ -71,6 +75,269 @@ test('admin can store a new category', function () {
     $this->assertDatabaseHas('categories', [
         'songcategoryname' => 'Electronic Dance Music',
     ]);
+});
+
+test('admin can store a category with a menu layout', function () {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)->post('/admin/categories', [
+        'songcategoryname' => 'Musik Rohani',
+        'menu_layout' => 'musik_lirik',
+    ])->assertRedirect('/admin/categories');
+
+    $this->assertDatabaseHas('categories', [
+        'songcategoryname' => 'Musik Rohani',
+        'menu_layout' => 'musik_lirik',
+    ]);
+});
+
+test('category creation defaults to video lyric layout', function () {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)->post('/admin/categories', [
+        'songcategoryname' => 'Kategori Baru',
+    ]);
+
+    $this->assertDatabaseHas('categories', [
+        'songcategoryname' => 'Kategori Baru',
+        'menu_layout' => 'video_lirik',
+    ]);
+});
+
+test('category creation rejects an unknown menu layout', function () {
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)->from('/admin/categories')->post('/admin/categories', [
+        'songcategoryname' => 'Kategori Aneh',
+        'menu_layout' => 'layout-tidak-ada',
+    ])->assertSessionHasErrors(['menu_layout']);
+
+    $this->assertDatabaseMissing('categories', [
+        'songcategoryname' => 'Kategori Aneh',
+    ]);
+});
+
+test('category menu opens a management page that matches its layout', function () {
+    $admin = User::factory()->admin()->create();
+
+    $video = Category::factory()->create([
+        'songcategoryname' => 'Video Menu',
+        'menu_layout' => 'video_lirik',
+    ]);
+    $musik = Category::factory()->create([
+        'songcategoryname' => 'Musik Menu',
+        'menu_layout' => 'musik_lirik',
+    ]);
+    $lirik = Category::factory()->create([
+        'songcategoryname' => 'Lirik Menu',
+        'menu_layout' => 'lirik',
+    ]);
+
+    $this->actingAs($admin)
+        ->get("/admin/menu/{$video->songcategoryid}")
+        ->assertOk()
+        ->assertSee('Kelola Lagu Kategori')
+        ->assertSee('Video Menu');
+
+    $this->actingAs($admin)
+        ->get("/admin/menu/{$musik->songcategoryid}")
+        ->assertOk()
+        ->assertSee('Musik Kategori')
+        ->assertSee('Musik Menu')
+        ->assertSee('Tambah Lagu')
+        ->assertSee('Upload / Edit File Musik');
+
+    $this->actingAs($admin)
+        ->get("/admin/menu/{$lirik->songcategoryid}")
+        ->assertOk()
+        ->assertSee('Lirik Kategori')
+        ->assertSee('Lirik Menu')
+        ->assertSee('Tambah Lagu')
+        ->assertSee('Edit Lirik');
+});
+
+test('admin can search existing catalog songs for a category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create(['songcategoryname' => 'Kategori Tujuan']);
+    $otherCategory = Category::factory()->create(['songcategoryname' => 'Kategori Asal']);
+
+    $available = Song::factory()->create([
+        'songtitle' => 'Lagu Tersedia',
+        'songcategory' => $otherCategory->songcategoryid,
+    ]);
+    $alreadyAdded = Song::factory()->create([
+        'songtitle' => 'Lagu Sudah Ada',
+        'songcategory' => $otherCategory->songcategoryid,
+    ]);
+    $category->songs()->attach($alreadyAdded->songid);
+
+    $this->actingAs($admin)
+        ->getJson("/admin/menu/{$category->songcategoryid}/songs/search?search=Lagu")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.songid', $available->songid)
+        ->assertJsonPath('data.0.songtitle', 'Lagu Tersedia');
+});
+
+test('admin can add an existing song to a category without removing its original category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create(['songcategoryname' => 'Kategori Baru']);
+    $originalCategory = Category::factory()->create(['songcategoryname' => 'Kategori Asal']);
+    $song = Song::factory()->create([
+        'songtitle' => 'Lagu Lama',
+        'songcategory' => $originalCategory->songcategoryid,
+    ]);
+
+    $this->actingAs($admin)
+        ->from("/admin/menu/{$category->songcategoryid}")
+        ->post("/admin/menu/{$category->songcategoryid}/songs/{$song->songid}")
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}")
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseHas('category_song', [
+        'songcategoryid' => $category->songcategoryid,
+        'songid' => $song->songid,
+    ]);
+    $this->assertDatabaseHas('category_song', [
+        'songcategoryid' => $originalCategory->songcategoryid,
+        'songid' => $song->songid,
+    ]);
+    $this->assertDatabaseHas('tb_songs', [
+        'songid' => $song->songid,
+        'songcategory' => $originalCategory->songcategoryid,
+    ]);
+});
+
+test('admin can remove a secondary song membership from a category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create(['songcategoryname' => 'Kategori Tambahan']);
+    $originalCategory = Category::factory()->create(['songcategoryname' => 'Kategori Asal']);
+    $song = Song::factory()->create([
+        'songcategory' => $originalCategory->songcategoryid,
+    ]);
+    $category->songs()->attach($song->songid);
+
+    $this->actingAs($admin)
+        ->from("/admin/menu/{$category->songcategoryid}")
+        ->delete("/admin/menu/{$category->songcategoryid}/songs/{$song->songid}")
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}")
+        ->assertSessionHas('success');
+
+    $this->assertDatabaseMissing('category_song', [
+        'songcategoryid' => $category->songcategoryid,
+        'songid' => $song->songid,
+    ]);
+    $this->assertDatabaseHas('category_song', [
+        'songcategoryid' => $originalCategory->songcategoryid,
+        'songid' => $song->songid,
+    ]);
+});
+
+test('song edits from a category page return to that category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create(['songcategoryname' => 'Kategori Asal']);
+    $song = Song::factory()->create([
+        'songtitle' => 'Judul Lama',
+        'songcategory' => $category->songcategoryid,
+    ]);
+
+    $this->actingAs($admin)
+        ->put("/admin/songs/{$song->songid}", [
+            'songtitle' => 'Judul Baru',
+            'songsinger' => $song->songsinger,
+            'songcategory' => $category->songcategoryid,
+            'songurl' => $song->songurl,
+            'menu_category' => $category->songcategoryid,
+        ])
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}");
+});
+
+test('lyric edits from a category page return to that category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create();
+    $song = Song::factory()->create([
+        'songcategory' => $category->songcategoryid,
+    ]);
+
+    $this->actingAs($admin)
+        ->put("/admin/lyrics/{$song->songid}", [
+            'songlyric' => 'Lirik baru',
+            'menu_category' => $category->songcategoryid,
+        ])
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}");
+});
+
+test('music status and delete actions from a category page return to that category', function () {
+    $admin = User::factory()->admin()->create();
+    $category = Category::factory()->create();
+    $song = Song::factory()->create([
+        'songcategory' => $category->songcategoryid,
+    ]);
+    $music = Music::create([
+        'songid' => $song->songid,
+        'musictitle' => $song->songtitle,
+        'musicfileid' => 'drive-1',
+        'is_active' => true,
+        'sort_order' => 1,
+    ]);
+
+    $this->actingAs($admin)
+        ->from("/admin/menu/{$category->songcategoryid}")
+        ->post("/admin/music/{$music->musicid}/status", [
+            'is_active' => 1,
+            'menu_category' => $category->songcategoryid,
+        ])
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}");
+
+    $music->update(['musicfileid' => null]);
+
+    $this->actingAs($admin)
+        ->delete("/admin/music/{$music->musicid}", [
+            'menu_category' => $category->songcategoryid,
+        ])
+        ->assertRedirect("/admin/menu/{$category->songcategoryid}");
+});
+
+test('category menu appears in the admin sidebar except the indonesia menu', function () {
+    $admin = User::factory()->admin()->create();
+
+    Category::factory()->create([
+        'songcategoryid' => 1,
+        'songcategoryname' => 'Menu Indonesia',
+    ]);
+    Category::factory()->create([
+        'songcategoryname' => 'Menu Pemuda',
+        'menu_layout' => 'lirik',
+    ]);
+
+    $response = $this->actingAs($admin)->get('/admin/categories');
+
+    $response->assertOk()
+        ->assertSee('Menu Pemuda')
+        ->assertDontSee('/admin/menu/1', false);
+});
+
+test('category menu locks the admin data to that category', function () {
+    $admin = User::factory()->admin()->create();
+
+    $category = Category::factory()->create(['songcategoryname' => 'Kategori Kunci']);
+    $otherCategory = Category::factory()->create(['songcategoryname' => 'Kategori Lain']);
+
+    Song::factory()->create([
+        'songtitle' => 'Lagu Kategori Kunci',
+        'songcategory' => $category->songcategoryid,
+    ]);
+    Song::factory()->create([
+        'songtitle' => 'Lagu Kategori Lain',
+        'songcategory' => $otherCategory->songcategoryid,
+    ]);
+
+    $this->actingAs($admin)
+        ->get("/admin/songs?menu_category={$category->songcategoryid}")
+        ->assertOk()
+        ->assertSee('Lagu Kategori Kunci')
+        ->assertDontSee('Lagu Kategori Lain')
+        ->assertSee('Video Lirik');
 });
 
 test('category creation fails with duplicate name', function () {

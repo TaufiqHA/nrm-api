@@ -16,7 +16,7 @@ class LyricController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Song::with('category');
+        $query = Song::with(['category', 'categories']);
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -26,8 +26,14 @@ class LyricController extends Controller
             });
         }
 
-        if ($request->filled('category')) {
-            $query->where('songcategory', $request->input('category'));
+        $lockedCategory = $this->resolveLockedCategory($request);
+
+        $categoryFilter = $lockedCategory?->songcategoryid ?? $request->input('category');
+
+        if ($categoryFilter !== null && $categoryFilter !== '') {
+            $query->whereHas('categories', function ($categoryQuery) use ($categoryFilter) {
+                $categoryQuery->where('categories.songcategoryid', $categoryFilter);
+            });
         }
 
         if ($request->filled('status')) {
@@ -47,7 +53,19 @@ class LyricController extends Controller
             ->withQueryString();
         $categories = Category::orderBy('sort_order')->orderBy('songcategoryname')->get();
 
-        return view('admin.lyrics.index', compact('songs', 'categories'));
+        return view('admin.lyrics.index', compact('songs', 'categories', 'lockedCategory'));
+    }
+
+    /**
+     * Kategori yang dikunci saat halaman dibuka dari menu sidebar kategori.
+     */
+    private function resolveLockedCategory(Request $request): ?Category
+    {
+        if (! $request->filled('menu_category')) {
+            return null;
+        }
+
+        return Category::find($request->integer('menu_category'));
     }
 
     /**
@@ -66,6 +84,12 @@ class LyricController extends Controller
         $song->update([
             'songlyric' => $lyric === '' ? null : $lyric,
         ]);
+
+        if ($request->filled('menu_category')) {
+            return redirect()
+                ->route('admin.menu.show', $request->integer('menu_category'))
+                ->with('success', "Lirik \"{$song->songtitle}\" berhasil diperbarui.");
+        }
 
         return redirect()
             ->route('admin.lyrics.index', $request->only(['search', 'category', 'status', 'page']))

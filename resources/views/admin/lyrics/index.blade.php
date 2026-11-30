@@ -8,12 +8,32 @@
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-800">
         <div>
-            <h1 class="text-2xl font-bold text-white tracking-tight">Lirik Lagu</h1>
-            <p class="text-sm text-slate-300 mt-1">Kelola teks lirik untuk mode Teks Only di aplikasi</p>
+            <h1 class="text-2xl font-bold text-white tracking-tight">{{ $lockedCategory ? 'Lirik Kategori' : 'Lirik Lagu' }}</h1>
+            <p class="text-sm text-slate-300 mt-1">
+                {{ $lockedCategory ? 'Kelola teks lirik lagu di kategori ini' : 'Kelola teks lirik untuk mode Teks Only di aplikasi' }}
+            </p>
+            @if ($lockedCategory)
+                <p class="mt-2 inline-flex items-center rounded-lg border border-blue-500/20 bg-blue-500/10 px-3 py-1.5 text-xs font-medium text-blue-300">
+                    Layout Lirik · {{ $lockedCategory->songcategoryname }}
+                </p>
+            @endif
         </div>
-        <div class="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-sm text-slate-300">
-            <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
-            <span>{{ $songs->total() }} lagu</span>
+        <div class="flex items-center gap-3">
+            @if ($lockedCategory)
+                <button type="button"
+                        onclick="openAddExistingSongModal()"
+                        class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-500 active:bg-blue-700 transition-colors shadow-sm">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+                    </svg>
+                    <span>Tambah Lagu</span>
+                </button>
+            @endif
+
+            <div class="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-sm text-slate-300">
+                <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+                <span>{{ $songs->total() }} lagu</span>
+            </div>
         </div>
     </div>
 
@@ -58,18 +78,22 @@
                        class="block w-full h-12 rounded-xl border border-slate-800 bg-slate-900 pl-12 pr-4 text-base text-white placeholder-slate-400 focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-colors">
             </div>
 
-            <div class="w-full sm:w-44 shrink-0">
-                <select name="category"
-                        onchange="this.form.submit()"
-                        class="block w-full h-12 rounded-xl border border-slate-800 bg-slate-900 px-3 text-sm text-white focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-colors">
-                    <option value="">Semua Kategori</option>
-                    @foreach ($categories as $cat)
-                        <option value="{{ $cat->songcategoryid }}" {{ request('category') == $cat->songcategoryid ? 'selected' : '' }}>
-                            {{ $cat->songcategoryname }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
+            @if ($lockedCategory)
+                <input type="hidden" name="menu_category" value="{{ $lockedCategory->songcategoryid }}">
+            @else
+                <div class="w-full sm:w-44 shrink-0">
+                    <select name="category"
+                            onchange="this.form.submit()"
+                            class="block w-full h-12 rounded-xl border border-slate-800 bg-slate-900 px-3 text-sm text-white focus:border-blue-500 focus:outline-hidden focus:ring-1 focus:ring-blue-500 transition-colors">
+                        <option value="">Semua Kategori</option>
+                        @foreach ($categories as $cat)
+                            <option value="{{ $cat->songcategoryid }}" {{ request('category') == $cat->songcategoryid ? 'selected' : '' }}>
+                                {{ $cat->songcategoryname }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+            @endif
 
             <div class="w-full sm:w-40 shrink-0">
                 <select name="status"
@@ -85,7 +109,7 @@
         </form>
 
         @if(request('search') || request('category') || request('status'))
-            <a href="{{ route('admin.lyrics.index') }}" class="text-sm text-slate-400 hover:text-slate-200 underline">
+            <a href="{{ $lockedCategory ? route('admin.menu.show', $lockedCategory) : route('admin.lyrics.index') }}" class="text-sm text-slate-400 hover:text-slate-200 underline">
                 Reset Filter
             </a>
         @endif
@@ -188,6 +212,9 @@
         <form id="lyricForm" method="POST" action="" class="space-y-4">
             @csrf
             @method('PUT')
+            @if ($lockedCategory)
+                <input type="hidden" name="menu_category" value="{{ $lockedCategory->songcategoryid }}">
+            @endif
 
             <div>
                 <div class="flex items-center justify-between gap-3 mb-2">
@@ -356,4 +383,6 @@
         }
     });
 </script>
+
+@include('admin.categories._add_existing_song')
 @endsection

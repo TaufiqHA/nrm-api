@@ -20,7 +20,7 @@ class SongController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Song::with('category');
+        $query = Song::with(['category', 'categories']);
 
         if ($request->filled('search')) {
             $search = $request->input('search');
@@ -30,8 +30,14 @@ class SongController extends Controller
             });
         }
 
-        if ($request->filled('category')) {
-            $query->where('songcategory', $request->input('category'));
+        $lockedCategory = $this->resolveLockedCategory($request);
+
+        $categoryFilter = $lockedCategory?->songcategoryid ?? $request->input('category');
+
+        if ($categoryFilter !== null && $categoryFilter !== '') {
+            $query->whereHas('categories', function ($categoryQuery) use ($categoryFilter) {
+                $categoryQuery->where('categories.songcategoryid', $categoryFilter);
+            });
         }
 
         $songs = $query
@@ -42,7 +48,7 @@ class SongController extends Controller
         $categories = Category::orderBy('sort_order')->orderBy('songcategoryname')->get();
         $nadas = Nada::orderBy('nada')->get();
 
-        return view('admin.songs.index', compact('songs', 'categories', 'nadas'));
+        return view('admin.songs.index', compact('songs', 'categories', 'nadas', 'lockedCategory'));
     }
 
     /**
@@ -76,7 +82,8 @@ class SongController extends Controller
 
         $this->queueMediaDownload($song);
 
-        return redirect()->route('admin.songs.index')->with('success', 'Lagu berhasil ditambahkan ke katalog.');
+        return $this->redirectAfterSongChange($request)
+            ->with('success', 'Lagu berhasil ditambahkan ke kategori.');
     }
 
     /**
@@ -130,7 +137,8 @@ class SongController extends Controller
             $this->queueMediaDownload($song, force: true);
         }
 
-        return redirect()->route('admin.songs.index')->with('success', 'Data lagu berhasil diperbarui.');
+        return $this->redirectAfterSongChange($request)
+            ->with('success', 'Data lagu berhasil diperbarui.');
     }
 
     /**
@@ -178,6 +186,30 @@ class SongController extends Controller
     }
 
     /**
+     * Kembali ke halaman kategori asal bila aksi dilakukan dari menu kategori.
+     */
+    private function redirectAfterSongChange(Request $request): RedirectResponse
+    {
+        if ($request->filled('menu_category')) {
+            return redirect()->route('admin.menu.show', $request->integer('menu_category'));
+        }
+
+        return redirect()->route('admin.songs.index');
+    }
+
+    /**
+     * Kategori yang dikunci saat halaman dibuka dari menu sidebar kategori.
+     */
+    private function resolveLockedCategory(Request $request): ?Category
+    {
+        if (! $request->filled('menu_category')) {
+            return null;
+        }
+
+        return Category::find($request->integer('menu_category'));
+    }
+
+    /**
      * Reset download state and dispatch the media download job.
      */
     protected function queueMediaDownload(Song $song, bool $force = false): void
@@ -204,7 +236,7 @@ class SongController extends Controller
     /**
      * Remove the specified song from storage.
      */
-    public function destroy(Song $song): RedirectResponse
+    public function destroy(Request $request, Song $song): RedirectResponse
     {
         if ($song->music !== null) {
             $song->music->update(['songid' => null]);
@@ -212,6 +244,7 @@ class SongController extends Controller
 
         $song->delete();
 
-        return redirect()->route('admin.songs.index')->with('success', 'Lagu berhasil dihapus dari katalog.');
+        return $this->redirectAfterSongChange($request)
+            ->with('success', 'Lagu berhasil dihapus dari katalog.');
     }
 }

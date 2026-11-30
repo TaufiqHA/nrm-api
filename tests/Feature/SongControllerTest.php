@@ -73,6 +73,28 @@ test('guest can search songs by title or singer', function () {
         ->assertJsonPath('data.0.songsinger', 'Iwan Fals');
 });
 
+test('guest can filter songs by additional category membership', function () {
+    $original = Category::factory()->create(['songcategoryname' => 'Asal']);
+    $additional = Category::factory()->create(['songcategoryname' => 'Tambahan']);
+
+    $song = Song::factory()->create([
+        'songtitle' => 'Lagu Multi Kategori',
+        'songcategory' => $original->songcategoryid,
+    ]);
+    $additional->songs()->attach($song->songid);
+
+    $this->getJson("/api/songs?songcategory={$additional->songcategoryid}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.songtitle', 'Lagu Multi Kategori')
+        ->assertJsonCount(2, 'data.0.category_ids');
+
+    $this->getJson("/api/songs?songcategory={$original->songcategoryid}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.songtitle', 'Lagu Multi Kategori');
+});
+
 test('guest can filter songs by category', function () {
     $pop = Category::factory()->create(['songcategoryname' => 'Pop']);
     $rock = Category::factory()->create(['songcategoryname' => 'Rock']);

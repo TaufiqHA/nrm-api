@@ -4,7 +4,7 @@
 <!-- Sidebar Container -->
 <aside id="sidebar" class="fixed inset-y-0 left-0 z-50 flex w-64 flex-col justify-between border-r border-slate-800 bg-slate-900 p-5 transition-transform duration-200 ease-in-out -translate-x-full lg:sticky lg:top-0 lg:h-screen lg:translate-x-0">
     <!-- Top: Brand & Menu -->
-    <div class="space-y-6">
+    <div class="min-h-0 flex-1 space-y-6 overflow-y-auto pr-1">
         <!-- Brand -->
         <div class="flex items-center justify-between px-2 pt-1">
             <div class="flex items-center gap-3">
@@ -19,6 +19,10 @@
                 </svg>
             </button>
         </div>
+
+        @php
+            $activeMenuCategoryId = request()->integer('menu_category');
+        @endphp
 
         <!-- Navigation Menu -->
         <nav class="space-y-1.5">
@@ -63,6 +67,25 @@
                     <span>Lirik</span>
                 </a>
             @endif
+
+            @foreach (($sidebarCategories ?? collect()) as $sidebarCategory)
+                <a href="{{ route('admin.menu.show', $sidebarCategory) }}"
+                   class="flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-base font-medium transition-colors {{ $activeMenuCategoryId === $sidebarCategory->songcategoryid ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200' }}">
+                    <span class="flex h-5 w-5 shrink-0 items-center justify-center {{ $activeMenuCategoryId === $sidebarCategory->songcategoryid ? 'text-white' : 'text-slate-400' }}">
+                        @if ($sidebarCategory->icon_url)
+                            <img src="{{ $sidebarCategory->icon_url }}" alt="" class="h-5 w-5 object-contain">
+                        @elseif ($sidebarCategory->icon)
+                            <span class="material-symbols-rounded text-xl">{{ $sidebarCategory->icon }}</span>
+                        @else
+                            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.568 3H5.25A2.25 2.25 0 0 0 3 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 0 0 5.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 0 0 9.568 3Z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M6 6h.008v.008H6V6Z" />
+                            </svg>
+                        @endif
+                    </span>
+                    <span class="truncate">{{ $sidebarCategory->songcategoryname }}</span>
+                </a>
+            @endforeach
 
             <a href="{{ route('admin.categories.index') }}"
                class="flex items-center justify-between rounded-xl px-3.5 py-2.5 text-base font-medium transition-colors {{ request()->routeIs('admin.categories.*') ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200' }}">

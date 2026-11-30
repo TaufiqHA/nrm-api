@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Category;
 use App\Models\Music;
 use App\Models\Song;
 use App\Services\GoogleDriveService;
@@ -82,6 +83,41 @@ test('music endpoint can search by title or artist', function () {
         ->assertOk()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.musictitle', 'Pujian Pagi');
+});
+
+test('music endpoint filters music by song category', function () {
+    $firstCategory = Category::factory()->create(['songcategoryname' => 'Pujian']);
+    $secondCategory = Category::factory()->create(['songcategoryname' => 'Ibadah']);
+
+    $firstSong = Song::factory()->create([
+        'songtitle' => 'Lagu Pujian',
+        'songcategory' => $firstCategory->songcategoryid,
+    ]);
+    $secondSong = Song::factory()->create([
+        'songtitle' => 'Lagu Ibadah',
+        'songcategory' => $secondCategory->songcategoryid,
+    ]);
+
+    Music::create([
+        'songid' => $firstSong->songid,
+        'musictitle' => $firstSong->songtitle,
+        'musicfileid' => 'drive-1',
+        'is_active' => true,
+        'sort_order' => 1,
+    ]);
+    Music::create([
+        'songid' => $secondSong->songid,
+        'musictitle' => $secondSong->songtitle,
+        'musicfileid' => 'drive-2',
+        'is_active' => true,
+        'sort_order' => 2,
+    ]);
+
+    $this->getJson("/api/music?songcategory={$firstCategory->songcategoryid}")
+        ->assertOk()
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.musictitle', 'Lagu Pujian')
+        ->assertJsonPath('data.0.songcategory', $firstCategory->songcategoryid);
 });
 
 test('music endpoint returns uploaded music linked to a catalog song', function () {

@@ -6,6 +6,7 @@ use Database\Factories\SongFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Song extends Model
@@ -16,6 +17,15 @@ class Song extends Model
     protected $table = 'tb_songs';
 
     protected $primaryKey = 'songid';
+
+    /**
+     * ID semua kategori yang memuat lagu ini.
+     *
+     * @var list<string>
+     */
+    protected $appends = [
+        'category_ids',
+    ];
 
     /**
      * The attributes that are mass assignable.
@@ -49,6 +59,44 @@ class Song extends Model
             'downloaded_at' => 'datetime',
             'download_progress' => 'integer',
         ];
+    }
+
+    /**
+     * Sinkronkan keanggotaan kategori utama setiap kali lagu dibuat atau
+     * dipindahkan ke kategori utama lain.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Song $song): void {
+            if ($song->songcategory !== null) {
+                $song->categories()->syncWithoutDetaching([$song->songcategory]);
+            }
+        });
+
+        static::updated(function (Song $song): void {
+            if (! $song->wasChanged('songcategory')) {
+                return;
+            }
+
+            $previous = $song->getOriginal('songcategory');
+            if ($previous !== null) {
+                $song->categories()->detach($previous);
+            }
+
+            if ($song->songcategory !== null) {
+                $song->categories()->syncWithoutDetaching([$song->songcategory]);
+            }
+        });
+    }
+
+    /**
+     * ID semua kategori yang memuat lagu ini.
+     *
+     * @return list<int>
+     */
+    public function getCategoryIdsAttribute(): array
+    {
+        return $this->categories->pluck('songcategoryid')->all();
     }
 
     /**
@@ -90,6 +138,21 @@ class Song extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class, 'songcategory', 'songcategoryid');
+    }
+
+    /**
+     * Semua kategori yang memuat lagu ini.
+     *
+     * @return BelongsToMany<Category, $this>
+     */
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Category::class,
+            'category_song',
+            'songid',
+            'songcategoryid'
+        );
     }
 
     /**

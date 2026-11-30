@@ -19,6 +19,7 @@ test('guest can list all categories', function () {
                 '*' => [
                     'songcategoryid',
                     'songcategoryname',
+                    'menu_layout',
                     'created_at',
                     'updated_at',
                 ],
@@ -80,6 +81,7 @@ test('authenticated user can create a category', function () {
             'data' => [
                 'songcategoryid',
                 'songcategoryname',
+                'menu_layout',
                 'created_at',
                 'updated_at',
             ],
@@ -94,6 +96,33 @@ test('authenticated user can create a category', function () {
     $this->assertDatabaseHas('categories', [
         'songcategoryname' => 'Jazz',
     ]);
+});
+
+test('authenticated user can create a category with a menu layout', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $this->postJson('/api/categories', [
+        'songcategoryname' => 'Pujian',
+        'menu_layout' => 'lirik',
+    ])->assertCreated()
+        ->assertJsonPath('data.menu_layout', 'lirik');
+
+    $this->assertDatabaseHas('categories', [
+        'songcategoryname' => 'Pujian',
+        'menu_layout' => 'lirik',
+    ]);
+});
+
+test('category creation rejects an unknown menu layout', function () {
+    $user = User::factory()->create();
+    Sanctum::actingAs($user);
+
+    $this->postJson('/api/categories', [
+        'songcategoryname' => 'Pujian',
+        'menu_layout' => 'tidak-ada',
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors(['menu_layout']);
 });
 
 test('category creation validates required fields', function () {
